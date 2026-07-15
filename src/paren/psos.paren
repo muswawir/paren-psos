@@ -17,6 +17,21 @@ returns a unique identifier for a class, though it does not require
 that the identifer is actually used."
   (return (incf *global-class-counter*)))
 
+(defun remove-duplicates (in-arr equality-lambda)
+  (defaultf equality-lambda (lambda (ob1 ob2) (return (=== ob1 ob2))))
+  (let ((working-array in-arr)
+	(out-arr (array)))
+    (while t
+      (if (== 0 working-array.length)
+	  (break)
+	  (let ((latest-unique-item (slot-value working-array 0)))
+	    (out-arr.push latest-unique-item)
+	    (setf working-array 
+		  (working-array.filter 
+		   (lambda (test-item)
+		     (return (not (equality-lambda test-item latest-unique-item)))))))))
+    (return out-arr)))
+
 (defun link-supers-to-subclass (direct-superclasses subclass)
   "Each class keeps track of its direct subclasses in the javascript
 hash value 'direct-superclasses'.  This function Ensures that SUBCLASS
