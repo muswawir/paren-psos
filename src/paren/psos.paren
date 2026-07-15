@@ -18,7 +18,7 @@ that the identifer is actually used."
   (return (incf *global-class-counter*)))
 
 (defun remove-duplicates (in-arr equality-lambda)
-  (let ((equality (or equality-lambda (lambda (ob1 ob2) (return (=== ob1 ob2))))))
+  (let ((equality (or equality-lambda (lambda (ob1 ob2) (=== ob1 ob2)))))
     (let ((out (array)))
       (dotimes (i (@ in-arr length))
         (let ((item (aref in-arr i))
@@ -59,9 +59,9 @@ instance.  The latter is what EVERY psos-class constructor does except
 for raw allocations."
   (return
     (lambda (init-args)
-      (if (not (and init-args
-		    (slot-value init-args :only-allocate)))
-	  (return (make-instance (class-of this) init-args))))))
+      (unless (and init-args
+                   (slot-value init-args :only-allocate))
+        (make-instance (class-of this) init-args)))))
 
 (defun std-class-make-instance (metaclass
 				&key 
@@ -82,7 +82,7 @@ compile-time."
     (setf (slot-value class-obj 'initform-fn) initform-fn)
 
     (setf (slot-value class-obj 'jsns::to-string)
-	  (lambda () (return (+ "<PSOS:Class " name ">"))))
+	  (lambda () (+ "<PSOS:Class " name ">")))
     (setf (slot-value class-obj :constructor)
 	  metaclass)
     (std-finalize-inheritance class-obj)
@@ -91,7 +91,7 @@ compile-time."
     (when merge-prototypes
       (lispy-apply merge-into (slot-value class-obj :prototype)
 		   (methcall :map (slot-value class-obj 'direct-superclasses)
-			  (lambda (cls) (return (slot-value cls :prototype))))))
+			  (lambda (cls) (slot-value cls :prototype)))))
     (return class-obj)))
 
 (defun std-forge-initarg-map (class-obj initarg-map)
@@ -99,7 +99,7 @@ compile-time."
   (dolist (sinitarg-map
 	    (methcall :concat
 		      (methcall :map (slot-value class-obj 'direct-superclasses)
-				(lambda (x) (return (slot-value x 'initarg-map))))
+				(lambda (x) (slot-value x 'initarg-map)))
 		      (array initarg-map)))
 
     (for-in (prop sinitarg-map)
@@ -191,7 +191,7 @@ or before method."
   (setf (slot-value generic 'generic-methods)
         (remove (method-signature method)
                 (slot-value generic 'generic-methods)
-                :key (lambda (m) (return (method-signature m)))
+                :key (lambda (m) (method-signature m))
                 :test #'eql))
 
   (methcall :push (slot-value generic 'generic-methods) method))
@@ -205,7 +205,7 @@ or before method."
       (setf generic-name name)
       (setf cached-method-combo (create)))
     (setf (slot-value concrete-function 'jsns::to-string)
-	  (lambda () (return (+ "<PSOS:Generic " (slot-value concrete-function 'generic-name) ">"))))
+	  (lambda () (+ "<PSOS:Generic " (slot-value concrete-function 'generic-name) ">")))
     (return concrete-function)))
 
 ;;; BEGIN LOSS
@@ -223,13 +223,13 @@ primary, before, and after methods are passed in most-specific-first."
 		       (let* ((c (and arg  (class-of arg)))
 			      (cn (and c (or (slot-value c 'class-name)
 					     (slot-value c 'js-global::name)))))
-			 (return (or cn c))))))
+			 (or cn c)))))
     (when (slot-value jsns::window 'jsns::console)
       (methcall "trace" js-global::console))
 
     (throw (create "message" (+ "No applicable methods for generic function call "
                                 (slot-value method-combo 'generic 'generic-name))
-                   "toString" (lambda () (return (slot-value this "message")))))
+                   "toString" (lambda () (slot-value this "message"))))
 
 
     (return nil))
@@ -247,14 +247,14 @@ primary, before, and after methods are passed in most-specific-first."
 	    'call-following-method
 	    (lambda ()
 	      (if (== 0 (slot-value this 'primary-methods :length))
-		  (return undefined))
-	      (let* ((next-method (methcall :shift (slot-value this 'primary-methods)))
-		     (args (if (== 0 (slot-value jsns::arguments :length))
-			       args-arr
-			       jsns::arguments))
-		     (result 
-		      (methcall :apply next-method this args)))
-		(return result))))))
+		  undefined
+		  (let* ((next-method (methcall :shift (slot-value this 'primary-methods)))
+			 (args (if (== 0 (slot-value jsns::arguments :length))
+				   args-arr
+				   jsns::arguments))
+			 (result 
+			  (methcall :apply next-method this args)))
+		    result))))))
 
       (setf ret-val (methcall 'call-following-method this-obj)))
 
@@ -363,19 +363,19 @@ the second argument is the function to be called when this method is called"
 (defun compute-applicable-methods (concrete-generic args)
   "Computers the methods that are applicable to the given generic function when passed
 args.  Right now it looks through all the method specializers."
-  (let* ((classes-of-args (methcall :map args (lambda (arg) (return (class-of arg)))))
+  (let* ((classes-of-args (methcall :map args (lambda (arg) (class-of arg))))
 	 (applicable-methods
 	  (methcall :filter (slot-value concrete-generic 'generic-methods)
-		    (lambda (meth) (return (specializer-list-applicable?
-					    (slot-value meth 'specializer-list)
-					    args)))))
+		    (lambda (meth) (specializer-list-applicable?
+				    (slot-value meth 'specializer-list)
+				    args))))
 	 (final-method-list
 	  (methcall :sort applicable-methods
 		    (lambda (meth1 meth2)
-		      (return (specializer-list-specificity-comparator
+		      (specializer-list-specificity-comparator
 			       classes-of-args
 			       (slot-value meth1 'specializer-list)
-			       (slot-value meth2 'specializer-list)))))))
+			       (slot-value meth2 'specializer-list))))))
     (return final-method-list)))
 		
 (defun specializer-list-applicable? (specializer-list method-arguments)
@@ -386,7 +386,7 @@ args.  Right now it looks through all the method specializers."
 		      method-classes)))
       (return
 	(methcall :every fit-results
-	 (lambda (item) (return item)))))))
+	 (lambda (item) item))))))
 
 ;;; Bootstrapping
 ;; 1. Create the standard class.
@@ -500,11 +500,10 @@ is to merge the initargs into the instance for slot instantiation."))
   (return (array standard-object)))
 
 (defun rjson-alloc-fn (for-class)
-  (return (lambda () (return (allocate-instance for-class)))))
+  (return (lambda () (allocate-instance for-class))))
 
 (defun rjson-init-fn (for-class)
   (return (lambda (existing-obj arg-obj)
-	    (let ((result (lispy-apply initialize-instance
-				       existing-obj
-				       (object-to-keyargs arg-obj))))
-	      (return result)))))
+	    (lispy-apply initialize-instance
+			 existing-obj
+			 (object-to-keyargs arg-obj)))))
