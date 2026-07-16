@@ -351,12 +351,12 @@ the second argument is the function to be called when this method is called"
     (let* ((test-class (getprop class-list index))
 	   (spec1 (getprop speclist1 index))
 	   (spec2 (getprop speclist2 index))
-	   (indexth-specializer-result (if (!== spec1 spec2)
+	   (indexth-specializer-result (if (not (eql spec1 spec2))
 					   (if (superclass-more-specific? test-class spec1 spec2)
 					       -1
 					       1)
 					   0)))
-      (when (!== 0 indexth-specializer-result)
+      (when (not (eql 0 indexth-specializer-result))
 	  (return indexth-specializer-result))))
   (return 0))
 
