@@ -27,7 +27,7 @@
   (defaultf equality-lambda (lambda (ob1 ob2) (return (eql ob1 ob2))))
   (let ((working-array in-arr)
 	(out-arr (array)))
-    (while t
+    (loop while t do
       (if (equal 0 working-array.length)
 	  (break)
 	  (let ((latest-unique-item (getprop working-array 0)))
@@ -155,7 +155,7 @@
     (let ((test-class (getprop class-list index))
 	  (spec1 (getprop speclist1 index))
 	  (spec2 (getprop speclist2 index)))
-      (return (if (!= spec1 spec2)
+      (return (if (not (equal spec1 spec2)
 		  (if (superclass-more-specific? test-class spec1 spec2)
 		      -1
 		      1)

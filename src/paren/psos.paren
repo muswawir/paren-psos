@@ -445,7 +445,7 @@ is to merge the initargs into the instance for slot instantiation."))
   ;; First we loop through the initargs and corresponding slots on the object
   (let ((initarg-map (getprop (class-of instance) 'initarg-map))
 	(i 0))
-    (while (< i (length rest))
+    (loop while (< i (length rest)) do
       (let* ((prop (aref rest i))
 	     (val (aref rest (+ i 1)))
 	     (instance-prop (getprop initarg-map prop)))
