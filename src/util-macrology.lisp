@@ -27,11 +27,11 @@
 		       (list
 			`((and
 			   js-global::window
-			   (slot-value js-global::window :console)
-			   (slot-value js-global::console :firebug))
+			   (getprop js-global::window :console)
+			   (getprop js-global::console :firebug))
 			  ,(case level
 				 (:error `(methcall :error js-global::console ,message))
-				 (:warn `(methcall :warn (slot-value js-global::console :warn) ,message))
+				 (:warn `(methcall :warn (getprop js-global::console :warn) ,message))
 				 (:warning `(methcall :warn js-global::console ,message))
 				 ((:info nil) `(methcall :info js-global::console ,message)))))))))
 ;	(format t "~S~%" result)
@@ -45,8 +45,8 @@
     `(progn
        ,@(when *firebug-output*
 	   (list `(when (and js-global::window
-			     (slot-value js-global::window 'js-global::console)
-			     (slot-value js-global::console 'js-global::log))
+			     (getprop js-global::window 'js-global::console)
+			     (getprop js-global::console 'js-global::log))
 		    ;; logging is enabled, let's roll..
 		    ,(case log-level
 		       (:error `(methcall :error js-global::console ,message-format ,@format-args))
@@ -79,9 +79,9 @@
 	(do ((,idx
 	      ,@(if (eql :forward direction)
 		    `(0 (1+ ,idx))
-		    `((1- (slot-value ,arrvar 'length)) (1- ,idx)))))
+		    `((1- (getprop ,arrvar 'length)) (1- ,idx)))))
 	    (,(if (eql :forward direction)
-		  `(>= ,idx (slot-value ,arrvar 'length))
+		  `(>= ,idx (getprop ,arrvar 'length))
 		  `(< ,idx 0)))
 	  (let ((,var (aref ,arrvar ,idx)))
 	    ,@body))))))
@@ -123,7 +123,7 @@
 		      body-paren-forms))
 	     (effective-body
 	      (if rest?
-		  (append (list `(defvar ,rest ((slot-value (to-array arguments) 'slice)
+		  (append (list `(defvar ,rest ((getprop (to-array arguments) 'slice)
 						,(length effective-args))))
 			  body-with-defaulters)
 		  body-with-defaulters))

@@ -30,7 +30,7 @@
     (while t
       (if (== 0 working-array.length)
 	  (break)
-	  (let ((latest-unique-item (slot-value working-array 0)))
+	  (let ((latest-unique-item (getprop working-array 0)))
 	    (out-arr.push latest-unique-item)
 	    (setf working-array 
 		  (working-array.filter 
@@ -50,7 +50,7 @@
 	       (array)))))
 
 (defun compute-precedence-list (the-class)
-  (return ((slot-value (array the-class) 'concat)
+  (return ((getprop (array the-class) 'concat)
 	   (sort-class-precedence-list
 		      (collect-superclasses the-class)))))
 
@@ -64,7 +64,7 @@
 	    :call-following-method (lambda ()
 				(if (== 0 this.primary-methods.length)
 				    (return undefined))
-				(return ((slot-value (this.primary-methods.shift) 'apply)
+				(return ((getprop (this.primary-methods.shift) 'apply)
 					 this
 					 (if (== 0 arguments.length)
 					     args-arr
@@ -152,9 +152,9 @@
 
 (defun specializer-list-specificity-comparator (class-list speclist1 speclist2)
   (dotimes (index class-list.length)
-    (let ((test-class (slot-value class-list index))
-	  (spec1 (slot-value speclist1 index))
-	  (spec2 (slot-value speclist2 index)))
+    (let ((test-class (getprop class-list index))
+	  (spec1 (getprop speclist1 index))
+	  (spec2 (getprop speclist2 index)))
       (return (if (!= spec1 spec2)
 		  (if (superclass-more-specific? test-class spec1 spec2)
 		      -1
@@ -203,7 +203,7 @@
       ; making array of form [ this, arg0, ..., argN ]
       (let ((args-array (to-array arguments))
 	    (obj-of-correct-type (create-instance (class-of this) args-array this)))
-	(init-instance.apply nil ((slot-value (array obj-of-correct-type) 'concat) args-array))
+	(init-instance.apply nil ((getprop (array obj-of-correct-type) 'concat) args-array))
 	(return obj-of-correct-type)))))
 
 ; define the standard-class, whose instances are all user-defined classes
@@ -274,7 +274,7 @@
 
 ;(defun2 create-instance ((our-class standard-class) &optional working-obj &rest init-args)
 ;  (setf working-obj (or working-obj (new our-class)))
-;  (init-instance.apply nil ((slot-value (array working-obj) 'concat) init-args))
+;  (init-instance.apply nil ((getprop (array working-obj) 'concat) init-args))
 ;  (return working-obj))
 
 ;;; public interface follows ;;;

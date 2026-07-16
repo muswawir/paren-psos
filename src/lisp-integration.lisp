@@ -114,11 +114,11 @@
                                  (let ((object-var (gensym "self_obj")))
                                    `(lambda (,object-var)
                                       ,@(mapcar #'(lambda (slot-def)
-                                                    `(defaultf (slot-value ,object-var ',(psos-slot-name slot-def))
+                                                    `(defaultf (getprop ,object-var ',(psos-slot-name slot-def))
                                                          ,(psos-slot-initform slot-def)))
                                                 slot-definitions))))
                               ,@(apply #'append options)))
-         (setf (slot-value *classes* ',class-name) ,class-name)
+         (setf (getprop *classes* ',class-name) ,class-name)
          ,@(mapcar #'(lambda (slot-def)
                        (expand-psos-slot-definition class-name slot-def))
                    slot-definitions)))))
@@ -142,16 +142,16 @@
 	   `(progn
 	     ,@(mapcar #'(lambda (reader)
 			   `(defmethod ,reader ((obj ,class-name))
-			     (return (slot-value obj ',slot-name))))
+			     (return (getprop obj ',slot-name))))
 		       readers)
 	     ,@(mapcar #'(lambda (writer)
 			 `(defsetf ,writer (object) (new-value)
 			   (let ((slot-name ',slot-name))
-			     `(setf (slot-value ,object ',slot-name) ,new-value))))
+			     `(setf (getprop ,object ',slot-name) ,new-value))))
 		       writers))))))))
 ;	  (:java
 ;	   (let ((slot-form
-;		  `(slot-value obj
+;		  `(getprop obj
 ;		    (quote ,(js-format-symbol "~A" slot-name)))))
 ;	     `(progn
 ;	       (defmethod ,(js-format-symbol "get-~A" slot-name)
