@@ -142,7 +142,7 @@
 	   `(progn
 	     ,@(mapcar #'(lambda (reader)
 			   `(defmethod ,reader ((obj ,class-name))
-			     (return (getprop obj ',slot-name))))
+			     (getprop obj ',slot-name)))
 		       readers)
 	     ,@(mapcar #'(lambda (writer)
 			 `(defsetf ,writer (object) (new-value)

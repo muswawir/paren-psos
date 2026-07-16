@@ -9,13 +9,13 @@
 (defun find-class (name)
   "Returns a class object by the name of the class, or undefined if no
 class exists with that name."
-  (return (getprop *classes* name)))
+  (getprop *classes* name))
 
 (defun next-class-id ()
   "Each class is given a unique integer identifier.  This function
 returns a unique identifier for a class, though it does not require
 that the identifer is actually used."
-  (return (incf *global-class-counter*)))
+  (incf *global-class-counter*))
 
 (defun remove-duplicates (in-arr equality-lambda)
   (let ((equality (or equality-lambda (lambda (ob1 ob2) (eql ob1 ob2)))))
@@ -29,7 +29,7 @@ that the identifer is actually used."
               (break)))
           (unless duplicate
             (chain out (push item)))))
-      (return out))))
+      out)))
 
 (defun link-supers-to-subclass (direct-superclasses subclass)
   "Each class keeps track of its direct subclasses in the javascript
@@ -57,11 +57,10 @@ A note on how javascript constructors work: a constructor can either
 modify the 'this' object or return a new object that is the new
 instance.  The latter is what EVERY psos-class constructor does except
 for raw allocations."
-  (return
-    (lambda (init-args)
-      (unless (and init-args
-                   (getprop init-args :only-allocate))
-        (make-instance (class-of this) init-args)))))
+  (lambda (init-args)
+    (unless (and init-args
+                 (getprop init-args :only-allocate))
+      (make-instance (class-of this) init-args))))
 
 (defun std-class-make-instance (metaclass
 				&key 
@@ -92,7 +91,7 @@ compile-time."
       (lispy-apply merge-into (getprop class-obj :prototype)
 		   (methcall :map (getprop class-obj 'direct-superclasses)
 			  (lambda (cls) (getprop cls :prototype)))))
-    (return class-obj)))
+    class-obj))
 
 (defun std-forge-initarg-map (class-obj initarg-map)
   (setf (getprop class-obj 'initarg-map) (create))
@@ -122,7 +121,7 @@ compile-time."
 
 (defun sort-class-precedence-list (class-list)
   "Sorts the class precedence list with a topological sort. right now, it doesn't do anything."
-  (return class-list))
+  class-list)
 
 (defun collect-superclasses (the-class)
   "Returns a set of all THE-CLASS's superclasses"
@@ -135,25 +134,25 @@ compile-time."
 			  direct-superclasses
 			  (methcall :map direct-superclasses collect-superclasses))
 		(array))))
-      (return (remove-duplicates all-superclasses)))))
+      (remove-duplicates all-superclasses))))
 
 (defun compute-precedence-list (the-class)
   "Computes the class precedence list for THE-CLASS based on a
 topological sort of all the class's superclasses.  Most specific
 superclass is first."
-  (return (methcall :concat 
-		    (array the-class)
-		    (sort-class-precedence-list
-		     (collect-superclasses the-class)))))
+  (methcall :concat 
+	    (array the-class)
+	    (sort-class-precedence-list
+	     (collect-superclasses the-class))))
 
 (defun ensure-class (class-obj &rest rest &key (metaclass standard-class))
   "Ensures that a class exists that complies with the given options.  If it does not find
 a class it creates one, and if it finds one it attempts to redefine it.  This is sometimes not
 entirely possible (e.g. when a standard-funcallable-class is redefined as a standard class)."
 ;; detect the standard class for boot-strapping purposes
-  (return (if (eql metaclass standard-class)
-	      (lispy-apply std-class-make-instance metaclass rest)
-	      (lispy-apply make-instance metaclass rest))))
+  (if (eql metaclass standard-class)
+      (lispy-apply std-class-make-instance metaclass rest)
+      (lispy-apply make-instance metaclass rest)))
 
 ;; method dispatch functionality
 
@@ -165,7 +164,7 @@ entirely possible (e.g. when a standard-funcallable-class is redefined as a stan
 	     (if (eql standard-generic-function generic-class)
 		 (lispy-apply std-generic-make-instance generic-class rest)
 		 (lispy-apply make-instance generic-class rest)))))
-    (return result)))
+    result))
 
 (defun method-signature (method)
   "Returns a unique string for a given method, taking into account
@@ -180,7 +179,7 @@ or before method."
                    (cond ((not specializer) "NONE")
                          ((getprop specializer 'psos-id) (getprop specializer 'psos-id))
                          (t (methcall 'jsns::to-string specializer))))))
-    (return str)))
+    str))
 
 (defun std-generic-add-method (generic method)
   ;; reset method cache hash
@@ -206,7 +205,7 @@ or before method."
       (setf cached-method-combo (create)))
     (setf (getprop concrete-function 'jsns::to-string)
 	  (lambda () (+ "<PSOS:Generic " (getprop concrete-function 'generic-name) ">")))
-    (return concrete-function)))
+    concrete-function))
 
 ;;; BEGIN LOSS
 
@@ -232,7 +231,7 @@ primary, before, and after methods are passed in most-specific-first."
                    "toString" (lambda () (getprop this "message"))))
 
 
-    (return nil))
+    nil)
   (let* ((ret-val undefined)
 	 (befores (getprop method-combo 'befores))
 	 (afters (getprop method-combo 'afters))
@@ -260,19 +259,19 @@ primary, before, and after methods are passed in most-specific-first."
 
     ;; apply all the after methods from top to bottom
     (dolist2 (ameth afters :backward) (methcall :apply ameth nil args-arr))
-    (return ret-val)))
+    ret-val))
 
 (defun compute-effective-method-combination (generic args-arr)
   (labels ((qualifer-matcher (str)
-             (return (lambda (meth) 
-                       (return (equal str (getprop meth 'qualifier)))))))
+             (lambda (meth) 
+               (equal str (getprop meth 'qualifier)))))
 
     (let* ((applicable-methods
             (compute-applicable-methods generic args-arr))
            (effective-method-combo
             (create 'generic generic
                     ;;		:arounds (applicable-methods.filter
-                    ;;			    (lambda (meth) (return (equal meth.qualifier "around"))))
+                    ;;			    (lambda (meth) (equal meth.qualifier "around")))
                     'primaries          ;(methcall :reverse
                     (methcall :filter applicable-methods
                               (qualifer-matcher "primary"))
@@ -280,7 +279,7 @@ primary, before, and after methods are passed in most-specific-first."
                                        (methcall :filter applicable-methods
                                                  (qualifer-matcher "before")))
                     'afters (methcall :filter applicable-methods (qualifer-matcher "after")))))
-      (return effective-method-combo))))
+      effective-method-combo)))
 
 
 
@@ -289,24 +288,23 @@ primary, before, and after methods are passed in most-specific-first."
   "Returns a new function that serves as the executable function for a generic function.
 Compute-applicable-methods and subsequent steps like the primaries, befores, afters
 filtering could all be cached."
-  (return
-    (lambda (&rest args)
-      (let* ((generic (getprop js-global::arguments :callee))
-	     (call-signature
-	      (methcall
-	       :join
-	       (methcall :map
-			 args
-			 (lambda (arg)
-			   (let ((the-class (class-of arg)))
-			     (return (or (and the-class (getprop the-class 'psos-id))
-					 (typeof arg))))))))
-	     (effective-method-combo
-	      (or (getprop generic 'cached-method-combo call-signature)
-		  (compute-effective-method-combination generic args))))
-	(setf (getprop generic 'cached-method-combo call-signature)
-	      effective-method-combo)
-	(return (apply-std-method-combination effective-method-combo args))))))
+  (lambda (&rest args)
+    (let* ((generic (getprop js-global::arguments :callee))
+	   (call-signature
+	     (methcall
+	      :join
+	      (methcall :map
+			args
+			(lambda (arg)
+			  (let ((the-class (class-of arg)))
+			    (or (and the-class (getprop the-class 'psos-id))
+				(typeof arg)))))))
+	   (effective-method-combo
+	     (or (getprop generic 'cached-method-combo call-signature)
+		 (compute-effective-method-combination generic args))))
+      (setf (getprop generic 'cached-method-combo call-signature)
+	    effective-method-combo)
+      (apply-std-method-combination effective-method-combo args))))
 
 (defun ensure-method (concrete-generic specializer-list concrete-function &optional (qualifier "primary"))
   "A specializer list is a list of classes at the places where normal arguments
@@ -318,33 +316,32 @@ the second argument is the function to be called when this method is called"
   (std-generic-add-method concrete-generic concrete-function)
   ;(setf (getprop concrete-function 'js-global::fn)
   ;(getprop concrete-generic 'generic-name))
-  (return concrete-function))
+  concrete-function)
 
 (defun is-subclass-of (specializer test-class)
   "Returns T if TEST-CLASS is a subclass of SPECIALIZER."
-  (return
-    (if (eql specializer test-class)
-	t
-	(and (getprop specializer 'direct-subclasses)
-	     (methcall :some (getprop specializer 'direct-subclasses)
+  (if (eql specializer test-class)
+      t
+      (and (getprop specializer 'direct-subclasses)
+	   (methcall :some (getprop specializer 'direct-subclasses)
 		     (lambda (deeper-specializer)
-		       (return (is-subclass-of deeper-specializer test-class))))))))
+		       (is-subclass-of deeper-specializer test-class))))))
 
 (defun specializer-fits-class? (specializer the-class)
   (if (equal nil specializer)
-      (return t)
-      (return (is-subclass-of 
-	       specializer the-class))))
+      t
+      (is-subclass-of 
+       specializer the-class)))
 
 (defun superclass-more-specific? (on-class super1 super2)
   (if (equal nil (getprop on-class 'precedence-list))
-      (return nil))
+      nil)
   (dolist (cur-super (getprop on-class 'precedence-list))
     (if (eql super1 cur-super)
-	(return t))
+	t)
     (if (eql super2 cur-super)
-	(return nil)))
-  (return nil))
+	nil))
+  nil)
 
 (defun specializer-list-specificity-comparator (class-list speclist1 speclist2)
   (dotimes (index (getprop class-list :length))
@@ -357,8 +354,8 @@ the second argument is the function to be called when this method is called"
 					       1)
 					   0)))
       (when (not (eql 0 indexth-specializer-result))
-	  (return indexth-specializer-result))))
-  (return 0))
+	  indexth-specializer-result)))
+  0)
 
 (defun compute-applicable-methods (concrete-generic args)
   "Computers the methods that are applicable to the given generic function when passed
@@ -376,7 +373,7 @@ args.  Right now it looks through all the method specializers."
 			       classes-of-args
 			       (getprop meth1 'specializer-list)
 			       (getprop meth2 'specializer-list))))))
-    (return final-method-list)))
+    final-method-list))
 		
 (defun specializer-list-applicable? (specializer-list method-arguments)
   (let ((method-classes (methcall :map method-arguments class-of)))
@@ -384,9 +381,8 @@ args.  Right now it looks through all the method specializers."
 	   (lispy-map specializer-fits-class?
 		      specializer-list
 		      method-classes)))
-      (return
-	(methcall :every fit-results
-	 (lambda (item) item))))))
+      (methcall :every fit-results
+		(lambda (item) item)))))
 
 ;;; Bootstrapping
 ;; 1. Create the standard class.
@@ -428,17 +424,17 @@ is to merge the initargs into the instance for slot instantiation."))
 (defvar init-instance initialize-instance)
 
 (defmethod allocate-instance ((of-class standard-class) &rest rest)
-  (return (new (of-class (create :only-allocate t)))))
+  (new (of-class (create :only-allocate t))))
 
 (defmethod make-instance ((of-class standard-class) &rest rest)
   (let ((instance (methcall :apply allocate-instance this jsns::arguments)))
-    (return (or (lispy-apply initialize-instance instance rest)
-		instance))))
+    (or (lispy-apply initialize-instance instance rest)
+	instance)))
 
 (defmethod make-instance ((class-name js-global::-string) &rest rest)
   (let ((clz (getprop *classes* class-name)))
     (if clz
-	(return (lispy-apply make-instance clz rest))
+	(lispy-apply make-instance clz rest)
 	(throw (+ "ERROR  Class of name " class-name " not found!")))))
 
 (defmethod initialize-instance ((instance standard-object) &rest rest)
@@ -461,49 +457,49 @@ is to merge the initargs into the instance for slot instantiation."))
                      (methcall 'initform-fn supercl instance)))
                  (class-precedence-list (class-of instance))))
     (setf initializedp t))
-  (return instance))
+  instance)
 
 
 ;;; public interface follows ;;;
 ;;; select implementation from AMOP p.50
 (defmethod class-name ((class-obj standard-class))
-  (return (getprop class-obj 'class-name)))
+  (getprop class-obj 'class-name))
 
 (defmethod class-direct-superclasses ((class-obj standard-class))
-  (return (getprop class-obj 'direct-superclasses)))
+  (getprop class-obj 'direct-superclasses))
 
 (defmethod class-direct-subclasses ((class-obj standard-class))
-  (return (getprop class-obj 'direct-subclasses)))
+  (getprop class-obj 'direct-subclasses))
 
 (defmethod class-precedence-list ((class-obj standard-class))
-  (return (getprop class-obj 'precedence-list)))
+  (getprop class-obj 'precedence-list))
 
 (defmethod class-direct-methods ((class-obj standard-class))
   (throw "Unsupported method: class-direct-method"))
 
 (defmethod class-default-direct-superclasses ((class-obj standard-class))
-  (return (array -object)))
+  (array -object))
 
 (defmethod generic-name ((generic standard-generic-function))
-  (return (getprop generic 'generic-name)))
+  (getprop generic 'generic-name))
 
 (defmethod class-initarg-map ((class-obj standard-class))
-  (return (getprop class-obj 'initarg-map)))
+  (getprop class-obj 'initarg-map))
 
 (defun class-of (obj)
-  (return (if obj
-	      (or (getprop obj 'psos-metaclass)
-		  (getprop obj :constructor))
-	      nil)))
+  (if obj
+      (or (getprop obj 'psos-metaclass)
+	  (getprop obj :constructor))
+      nil))
 
 (defmethod class-default-direct-superclasses ((class-obj standard-class))
-  (return (array standard-object)))
+  (array standard-object))
 
 (defun rjson-alloc-fn (for-class)
-  (return (lambda () (allocate-instance for-class))))
+  (lambda () (allocate-instance for-class)))
 
 (defun rjson-init-fn (for-class)
-  (return (lambda (existing-obj arg-obj)
-	    (lispy-apply initialize-instance
-			 existing-obj
-			 (object-to-keyargs arg-obj)))))
+  (lambda (existing-obj arg-obj)
+    (lispy-apply initialize-instance
+		 existing-obj
+		 (object-to-keyargs arg-obj))))

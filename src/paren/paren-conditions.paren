@@ -35,7 +35,7 @@ with an appropriate type.  IF one iis found that "
         (unless handler-fn
           (pslog (:error "Failed to find an appropriate handler for error %o") err)
           ;; todo raise rror
-          (return))
+          )
         (funcall handler-fn err))))
 
 (defun invoke-handler-or-throw (err activated-handlers original-handlers)
@@ -59,7 +59,7 @@ with an appropriate type.  IF one iis found that "
           (pslog (:error "Failed to find an appropriate handler for error %o") err)
           (throw (+ "Failed to find an appropriate handler for " err))
           ;; todo raise error
-          (return))
+          )
         (funcall handler-fn err))))
 
 (defun invoke-restart (designator &rest args)
@@ -77,7 +77,7 @@ with an appropriate type.  IF one iis found that "
       (pslog (:error "Failed to find an appropriate restart to match %o") designator)
       (throw (+ "Failed to find an appropriate restart to match " designator))
       ;; todo raise error
-      (return))
+      )
 
     (apply restart-fn args)))
  
