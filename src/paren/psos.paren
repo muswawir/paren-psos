@@ -18,7 +18,7 @@ that the identifer is actually used."
   (return (incf *global-class-counter*)))
 
 (defun remove-duplicates (in-arr equality-lambda)
-  (let ((equality (or equality-lambda (lambda (ob1 ob2) (=== ob1 ob2)))))
+  (let ((equality (or equality-lambda (lambda (ob1 ob2) (eql ob1 ob2)))))
     (let ((out (array)))
       (dotimes (i (@ in-arr length))
         (let ((item (aref in-arr i))
@@ -151,7 +151,7 @@ superclass is first."
 a class it creates one, and if it finds one it attempts to redefine it.  This is sometimes not
 entirely possible (e.g. when a standard-funcallable-class is redefined as a standard class)."
 ;; detect the standard class for boot-strapping purposes
-  (return (if (=== metaclass standard-class)
+  (return (if (eql metaclass standard-class)
 	      (lispy-apply std-class-make-instance metaclass rest)
 	      (lispy-apply make-instance metaclass rest))))
 
@@ -162,7 +162,7 @@ entirely possible (e.g. when a standard-funcallable-class is redefined as a stan
   (let ((result
 	 (if (and existing-version (getprop existing-version 'generic-methods))
 	     existing-version
-	     (if (=== standard-generic-function generic-class)
+	     (if (eql standard-generic-function generic-class)
 		 (lispy-apply std-generic-make-instance generic-class rest)
 		 (lispy-apply make-instance generic-class rest)))))
     (return result)))
@@ -213,7 +213,7 @@ or before method."
 (defun apply-std-method-combination (method-combo args-arr)
   "Applies a set of arguments to a bunch of primary, before, and after methods.  These
 primary, before, and after methods are passed in most-specific-first."
-  (when (== 0 (getprop method-combo 'primaries :length))
+  (when (equal 0 (getprop method-combo 'primaries :length))
     (pslog (:error "No applicable methods for generic function call `%s` with method combo %o")
 	   (getprop method-combo 'generic 'generic-name) method-combo)
     (pslog (:error "   args: %o") args-arr)
@@ -246,10 +246,10 @@ primary, before, and after methods are passed in most-specific-first."
 	    'primary-methods primaries
 	    'call-following-method
 	    (lambda ()
-	      (if (== 0 (getprop this 'primary-methods :length))
+	      (if (equal 0 (getprop this 'primary-methods :length))
 		  undefined
 		  (let* ((next-method (methcall :shift (getprop this 'primary-methods)))
-			 (args (if (== 0 (getprop jsns::arguments :length))
+			 (args (if (equal 0 (getprop jsns::arguments :length))
 				   args-arr
 				   jsns::arguments))
 			 (result 
@@ -265,14 +265,14 @@ primary, before, and after methods are passed in most-specific-first."
 (defun compute-effective-method-combination (generic args-arr)
   (labels ((qualifer-matcher (str)
              (return (lambda (meth) 
-                       (return (== str (getprop meth 'qualifier)))))))
+                       (return (equal str (getprop meth 'qualifier)))))))
 
     (let* ((applicable-methods
             (compute-applicable-methods generic args-arr))
            (effective-method-combo
             (create 'generic generic
                     ;;		:arounds (applicable-methods.filter
-                    ;;			    (lambda (meth) (return (== meth.qualifier "around"))))
+                    ;;			    (lambda (meth) (return (equal meth.qualifier "around"))))
                     'primaries          ;(methcall :reverse
                     (methcall :filter applicable-methods
                               (qualifer-matcher "primary"))
@@ -323,7 +323,7 @@ the second argument is the function to be called when this method is called"
 (defun is-subclass-of (specializer test-class)
   "Returns T if TEST-CLASS is a subclass of SPECIALIZER."
   (return
-    (if (=== specializer test-class)
+    (if (eql specializer test-class)
 	t
 	(and (getprop specializer 'direct-subclasses)
 	     (methcall :some (getprop specializer 'direct-subclasses)
@@ -331,18 +331,18 @@ the second argument is the function to be called when this method is called"
 		       (return (is-subclass-of deeper-specializer test-class))))))))
 
 (defun specializer-fits-class? (specializer the-class)
-  (if (== nil specializer)
+  (if (equal nil specializer)
       (return t)
       (return (is-subclass-of 
 	       specializer the-class))))
 
 (defun superclass-more-specific? (on-class super1 super2)
-  (if (== nil (getprop on-class 'precedence-list))
+  (if (equal nil (getprop on-class 'precedence-list))
       (return nil))
   (dolist (cur-super (getprop on-class 'precedence-list))
-    (if (=== super1 cur-super)
+    (if (eql super1 cur-super)
 	(return t))
-    (if (=== super2 cur-super)
+    (if (eql super2 cur-super)
 	(return nil)))
   (return nil))
 

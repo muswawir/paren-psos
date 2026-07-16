@@ -10,7 +10,7 @@
 
 (defun ensure-class-superclasses (class-function direct-superclasses)
   (setf direct-superclasses
-	(if (== 0 direct-superclasses.length)
+	(if (equal 0 direct-superclasses.length)
 	    (array -object)
 	    direct-superclasses))
   (setf class-function.direct-superclasses
@@ -24,11 +24,11 @@
 
 ; this isn't pretty but it works
 (defun remove-duplicates (in-arr equality-lambda)
-  (defaultf equality-lambda (lambda (ob1 ob2) (return (=== ob1 ob2))))
+  (defaultf equality-lambda (lambda (ob1 ob2) (return (eql ob1 ob2))))
   (let ((working-array in-arr)
 	(out-arr (array)))
     (while t
-      (if (== 0 working-array.length)
+      (if (equal 0 working-array.length)
 	  (break)
 	  (let ((latest-unique-item (getprop working-array 0)))
 	    (out-arr.push latest-unique-item)
@@ -62,11 +62,11 @@
 	   (create
 	    :primary-methods primaries
 	    :call-following-method (lambda ()
-				(if (== 0 this.primary-methods.length)
+				(if (equal 0 this.primary-methods.length)
 				    (return undefined))
 				(return ((getprop (this.primary-methods.shift) 'apply)
 					 this
-					 (if (== 0 arguments.length)
+					 (if (equal 0 arguments.length)
 					     args-arr
 					     arguments)))
 				 (log "call next method please!")))))
@@ -82,7 +82,7 @@
 	    (applicable-methods
 	     (compute-applicable-methods arguments.callee
 					 args-arr)))
-	(if (== 0 applicable-methods.length)
+	(if (equal 0 applicable-methods.length)
 	    (progn
 	      (console.trace)
 	      (log (+ "No applicable methods for generic function call " arguments.callee.generic-name " with args") :error)
@@ -90,11 +90,11 @@
 	      (log (args-arr.map class-of) :error)))
 ;	    (throw "No applicable method for generic function call"))
 	(let ((primaries (applicable-methods.filter
-			  (lambda (meth) (return (== meth.qualifier "primary")))))
+			  (lambda (meth) (return (equal meth.qualifier "primary")))))
 	      (befores (applicable-methods.filter
-			(lambda (meth) (return (== meth.qualifier "before")))))
+			(lambda (meth) (return (equal meth.qualifier "before")))))
 	      (afters (applicable-methods.filter
-		       (lambda (meth) (return (== meth.qualifier "after"))))))
+		       (lambda (meth) (return (equal meth.qualifier "after"))))))
 	  ;(log (+ "Primaries: " primaries ", befores: " befores ", afters" afters))
 	  (return (apply-methods args-arr primaries befores afters)))))))
 	  
@@ -126,7 +126,7 @@
   (return concrete-function))
 
 (defun is-subclass-of (specializer test-class)
-  (return (if (== specializer test-class)
+  (return (if (equal specializer test-class)
 	      t
 	      (and specializer.direct-subclasses
 		   (specializer.direct-subclasses.some
@@ -135,18 +135,18 @@
 
 (defun specializer-fits-class? (specializer the-class)
   ;(log (+ "Specializer / Class: " specializer " / " the-class))
-  (if (== nil specializer)
+  (if (equal nil specializer)
       (return t)
       (return (is-subclass-of 
 	       specializer the-class))))
 
 (defun superclass-more-specific? (on-class super1 super2)
-  (if (== nil on-class.precedence-list)
+  (if (equal nil on-class.precedence-list)
       (return nil))
   (dolist (cur-super on-class.precedence-list)
-    (if (== super1 cur-super)
+    (if (equal super1 cur-super)
 	(return t))
-    (if (== super2 cur-super)
+    (if (equal super2 cur-super)
 	(return nil)))
   (return nil))
 
