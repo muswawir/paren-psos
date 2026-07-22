@@ -78,6 +78,9 @@ This doesn't handle multiple readers and writers."
 			 (apply #'list '&key keys))
 		       (when key-object
 			 (list '&key-object key-object)))))
+	  ;; Strip docstring from body if present (only if more forms follow)
+	  (when (and body (stringp (first body)) (rest body))
+	    (setf body (rest body)))
 	  (values name qualifiers specializers
 		  normal-lambda-list body lambda-list))))))
 
