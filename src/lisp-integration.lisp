@@ -138,7 +138,7 @@
 		       (documentation psos-slot-documentation))
 	slot-definition
 	(case accessors-output-convention
-	  ((or :clos :lisp) ;this is not implemented because setf is strange in parenscript
+	  ((or :clos :lisp)
 	   `(progn
 	     ,@(mapcar #'(lambda (reader)
 			   `(defmethod ,reader ((obj ,class-name))
@@ -146,8 +146,7 @@
 		       readers)
 	     ,@(mapcar #'(lambda (writer)
 			 `(defsetf ,writer (object) (new-value)
-			   (let ((slot-name ',slot-name))
-			     `(setf (getprop ,object ',slot-name) ,new-value))))
+			   `(setf (getprop ,object ,,(parenscript:symbol-to-js-string slot-name)) ,new-value)))
 		       writers))))))))
 ;	  (:java
 ;	   (let ((slot-form
