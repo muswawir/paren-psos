@@ -22,21 +22,22 @@
 	(compute-precedence-list class-function)))
   
 
-; this isn't pretty but it works
+; rewritten to avoid break inside IIFE (parenscript compiles lambda to
+; an IIFE, making break illegal)
 (defun remove-duplicates (in-arr equality-lambda)
   (defaultf equality-lambda (lambda (ob1 ob2) (eql ob1 ob2)))
-  (let ((working-array in-arr)
-	(out-arr (array)))
-    (loop while t do
-      (if (equal 0 working-array.length)
-	  (break)
-	  (let ((latest-unique-item (getprop working-array 0)))
-	    (out-arr.push latest-unique-item)
-	    (setf working-array 
-		  (working-array.filter 
-		   (lambda (test-item)
-		     (not (equality-lambda test-item latest-unique-item))))))))
-    out-arr))
+  (let ((result (array)))
+    (dotimes (i (length in-arr))
+      (let ((item (aref in-arr i))
+            (found nil)
+            (j 0))
+        (loop while (and (< j (length result)) (not found)) do
+          (when (equality-lambda (aref result j) item)
+            (setf found t))
+          (setf j (1+ j)))
+        (unless found
+          (chain result (push item)))))
+    result))
 
 (defun sort-class-precedence-list (class-list)
   class-list)
