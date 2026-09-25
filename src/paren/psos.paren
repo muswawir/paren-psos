@@ -216,9 +216,19 @@ this beats building a parts array and joining it (measured)."
 
 ;;; BEGIN LOSS
 
+(defvar *empty-next-method-context*
+  (create 'primary-methods (array)
+	  'call-following-method (lambda () undefined))
+  "Shared `this` for single-primary calls (see APPLY-STD-METHOD-COMBINATION).
+The method array stays empty and the function ignores its arguments, so
+CALL-NEXT-METHOD on a lone primary returns undefined exactly as in the
+general path. Internal: never mutated, never extended.")
+
 (defun apply-std-method-combination (method-combo args-arr)
   "Applies a set of arguments to a bunch of primary, before, and after methods.  These
-primary, before, and after methods are passed in most-specific-first."
+primary, before, and after methods are passed in most-specific-first.
+A lone primary with no before/after methods (slot readers and simple
+generics) is applied directly: no slice, no per-call `this` or closure."
   (when (equal 0 (getprop method-combo 'primaries :length))
     (pslog (:error "No applicable methods for generic function call `%s` with method combo %o")
 	   (getprop method-combo 'generic 'generic-name) method-combo)
@@ -239,34 +249,40 @@ primary, before, and after methods are passed in most-specific-first."
 
 
     nil)
-  (let* ((ret-val undefined)
-	 (befores (getprop method-combo 'befores))
+  (let* ((befores (getprop method-combo 'befores))
 	 (afters (getprop method-combo 'afters))
-	 (primaries (methcall :slice (getprop method-combo 'primaries) 0)))
-    ;; apply all the before methods from bottom to top
-    (dolist (bmeth befores)      (methcall :apply bmeth nil args-arr))
-    ;; apply all the primary methods from bottom to top.  During any method, it may call
-    ;; (call-next-method) to invoke the method after it
-    (let ((this-obj
-	   (create
-	    'primary-methods primaries
-	    'call-following-method
-	    (lambda ()
-	      (if (equal 0 (getprop this 'primary-methods :length))
-		  undefined
-		  (let* ((next-method (methcall :shift (getprop this 'primary-methods)))
-			 (args (if (equal 0 (getprop jsns::arguments :length))
-				   args-arr
-				   jsns::arguments))
-			 (result 
-			  (methcall :apply next-method this args)))
-		    result))))))
+	 (all-primaries (getprop method-combo 'primaries)))
+    (if (and (eql 1 (getprop all-primaries 'length))
+	     (eql 0 (getprop befores 'length))
+	     (eql 0 (getprop afters 'length)))
+	(methcall :apply (aref all-primaries 0)
+		  *empty-next-method-context* args-arr)
+	(let* ((ret-val undefined)
+	       (primaries (methcall :slice all-primaries 0)))
+	  ;; apply all the before methods from bottom to top
+	  (dolist (bmeth befores)      (methcall :apply bmeth nil args-arr))
+	  ;; apply all the primary methods from bottom to top.  During any method, it may call
+	  ;; (call-next-method) to invoke the method after it
+	  (let ((this-obj
+		 (create
+		  'primary-methods primaries
+		  'call-following-method
+		  (lambda ()
+		    (if (equal 0 (getprop this 'primary-methods :length))
+			undefined
+			(let* ((next-method (methcall :shift (getprop this 'primary-methods)))
+			       (args (if (equal 0 (getprop jsns::arguments :length))
+					 args-arr
+					 jsns::arguments))
+			       (result
+				(methcall :apply next-method this args)))
+			  result))))))
 
-      (setf ret-val (methcall 'call-following-method this-obj)))
+	    (setf ret-val (methcall 'call-following-method this-obj)))
 
-    ;; apply all the after methods from top to bottom
-    (dolist2 (ameth afters :backward) (methcall :apply ameth nil args-arr))
-    ret-val))
+	  ;; apply all the after methods from top to bottom
+	  (dolist2 (ameth afters :backward) (methcall :apply ameth nil args-arr))
+	  ret-val))))
 
 (defun compute-effective-method-combination (generic args-arr)
   "Split the applicable methods into primaries/befores/afters in one pass.
@@ -292,24 +308,42 @@ Befores run most-specific-last, so the collected order is reversed."
 
 ;;; END LOSS
 (defun call-signature-part (arg)
-  "Class id (or typeof tag) of one generic-call argument for the dispatch key.
-Top-level so the per-call map below allocates no closure."
+  "Class id (or typeof tag) of one generic-call argument for the dispatch key."
   (let ((the-class (class-of arg)))
     (or (and the-class (getprop the-class 'psos-id))
         (typeof arg))))
 
+(defun call-signature-for-args (args)
+  "Dispatch key for a generic call: the per-argument parts of ARGS joined
+with commas. Identical to mapping CALL-SIGNATURE-PART over ARGS and joining --
+parts are always strings, so `+' concatenation matches join exactly, including
+the empty string for zero arguments -- but without allocating the mapped array.
+Single-argument calls (the common case) run no loop iterations."
+  (let ((n (getprop args 'length)))
+    (if (eql 0 n)
+        ""
+        (let ((sig (call-signature-part (aref args 0)))
+              (i 1))
+          (loop while (< i n) do
+            (setf sig (+ sig "," (call-signature-part (aref args i))))
+            (setf i (1+ i)))
+          sig))))
+
 (defun generate-callable-method ()
   "Returns a new function that serves as the executable function for a generic function.
-Compute-applicable-methods and subsequent steps like the primaries, befores, afters
-filtering could all be cached."
+The effective method combination is cached per dispatch key (see
+CALL-SIGNATURE-FOR-ARGS) and stored only on a miss, so cache hits allocate
+nothing besides the argument array."
   (lambda (&rest args)
     (let* ((generic (getprop js-global::arguments :callee))
-	   (call-signature (methcall :join (methcall :map args call-signature-part)))
+	   (call-signature (call-signature-for-args args))
 	   (effective-method-combo
-	     (or (getprop generic 'cached-method-combo call-signature)
-		 (compute-effective-method-combination generic args))))
-      (setf (getprop generic 'cached-method-combo call-signature)
-	    effective-method-combo)
+	     (getprop generic 'cached-method-combo call-signature)))
+      (unless effective-method-combo
+	(setf effective-method-combo
+	      (compute-effective-method-combination generic args))
+	(setf (getprop generic 'cached-method-combo call-signature)
+	      effective-method-combo))
       (apply-std-method-combination effective-method-combo args))))
 
 (defun ensure-method (concrete-generic specializer-list concrete-function &optional (qualifier "primary"))
@@ -367,27 +401,49 @@ Iterative scan: no closure or higher-order call per level."
 	  indexth-specializer-result)))
   0)
 
+(defun specializer-list-fits-classes? (specializer-list classes-of-args)
+  "T when every specializer fits its argument's class. CLASSES-OF-ARGS is
+precomputed by COMPUTE-APPLICABLE-METHODS so CLASS-OF runs once per argument
+instead of once per method per argument. Single indexed scan with early exit;
+no intermediate arrays or closures."
+  (let ((n (getprop specializer-list 'length)))
+    (dotimes (i n)
+      (unless (specializer-fits-class? (aref specializer-list i)
+                                       (aref classes-of-args i))
+        (return-from specializer-list-fits-classes? false)))
+    t))
+
 (defun compute-applicable-methods (concrete-generic args)
-  "Computers the methods that are applicable to the given generic function when passed
-args.  Right now it looks through all the method specializers."
-  (let* ((classes-of-args (methcall :map args class-of))
-	 (applicable-methods
-	  (methcall :filter (getprop concrete-generic 'generic-methods)
-		    (lambda (meth) (specializer-list-applicable?
-				    (getprop meth 'specializer-list)
-				    args))))
-	 (final-method-list
-	  (methcall :sort applicable-methods
-		    (lambda (meth1 meth2)
-		      (specializer-list-specificity-comparator
-			       classes-of-args
-			       (getprop meth1 'specializer-list)
-			       (getprop meth2 'specializer-list))))))
-    final-method-list))
+  "Computes the methods that are applicable to the given generic function when passed
+args. Single-method generics (slot readers, simple generics) skip the
+filter/sort closures entirely; multi-method generics precompute the argument
+classes once and sort only when several methods apply."
+  (let ((all-methods (getprop concrete-generic 'generic-methods)))
+    (if (eql 1 (getprop all-methods 'length))
+        (let ((meth (aref all-methods 0)))
+          (if (specializer-list-applicable? (getprop meth 'specializer-list)
+                                            args)
+              (array meth)
+              (array)))
+        (let* ((classes-of-args (methcall :map args class-of))
+               (applicable-methods
+                (methcall :filter all-methods
+                          (lambda (meth) (specializer-list-fits-classes?
+                                          (getprop meth 'specializer-list)
+                                          classes-of-args)))))
+          (if (> (getprop applicable-methods 'length) 1)
+              (methcall :sort applicable-methods
+                        (lambda (meth1 meth2)
+                          (specializer-list-specificity-comparator
+                           classes-of-args
+                           (getprop meth1 'specializer-list)
+                           (getprop meth2 'specializer-list))))
+              applicable-methods)))))
 		
 (defun specializer-list-applicable? (specializer-list method-arguments)
   "T when every specializer fits its argument's class. Single indexed scan
-with early exit; no intermediate arrays or closures."
+with early exit; no intermediate arrays or closures. Used for single-method
+generics; see SPECIALIZER-LIST-FITS-CLASSES? for the precomputed-classes path."
   (let ((n (getprop specializer-list 'length)))
     (dotimes (i n)
       (unless (specializer-fits-class? (aref specializer-list i)
