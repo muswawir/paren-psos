@@ -29,6 +29,9 @@ This doesn't handle multiple readers and writers."
   options)
 
 (ps:defpsmacro defclass (class-name &optional superclasses direct-slots &rest options)
+  ;; Define PSOS class CLASS-NAME. DIRECT-SLOTS are (NAME [:initarg X]
+  ;; [:initform F] [:reader R] [:writer W] [:accessor A]) plists; expansion is
+  ;; computed once at macroexpansion time (see EXPAND-PSOS-DEFINITION).
   (expand-psos-definition
    (let ((psos-class
 	  (make-instance 'psos-class-definition
@@ -45,6 +48,7 @@ This doesn't handle multiple readers and writers."
      psos-class)))
 
 (ps:defpsmacro defgeneric (formal-name &body options)
+  ;; Ensure generic function FORMAL-NAME exists (OPTIONS are documentation only).
   (declare (ignore options))
   (let ((name-as-string (string-downcase (string formal-name))))
     ;; was defvar but changed to setf so it affects the global situation
@@ -85,6 +89,8 @@ This doesn't handle multiple readers and writers."
 		  normal-lambda-list body lambda-list))))))
 
 (ps:defpsmacro defmethod (&rest args)
+  ;; Define a method: (defmethod NAME [qualifier] ((arg class) ...) . BODY).
+  ;; QUALIFIER is :before/:after/primary; specialized args name PSOS classes.
   (multiple-value-bind (formal-name method-qualifiers specializers argument-list body lambda-list)
       (parse-defjsmethod-args args)
     (let ((lambda-list-sym (find-symbol "*FUNCTION-LAMBDA-LIST*" :parenscript))
@@ -112,5 +118,6 @@ This doesn't handle multiple readers and writers."
       result)))
 
 (ps:defpsmacro call-next-method (&rest args)
+  ;; From a primary method, invoke the next method (ARGS default to the call's).
   `((getprop this 'call-following-method)
     ,@args))

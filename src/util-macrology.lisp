@@ -71,6 +71,10 @@
 
 
 (ps:defpsmacro dolist2 (i-array &rest body)
+  ;; (dolist2 (elt array [:forward|:backward]) . BODY): indexed loop over a JS
+  ;; array. ARRAY is evaluated once. The :forward end test re-reads LENGTH on
+  ;; purpose: BODY may grow the array, so hoisting the bound would change
+  ;; iteration. BACKWARD loops test the index only.
   (ps:with-ps-gensyms (arrvar idx)
     (let ((var (first i-array))
 	  (array (second i-array))

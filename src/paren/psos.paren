@@ -169,7 +169,8 @@ entirely possible (e.g. when a standard-funcallable-class is redefined as a stan
 (defun method-signature (method)
   "Returns a unique string for a given method, taking into account
 both the specializer list and whether the method is a primary, after,
-or before method."
+or before method. Plain string append: specializer lists are tiny, so
+this beats building a parts array and joining it (measured)."
   (let ((str (+ (getprop method 'qualifier) "")))
     (dolist (specializer (getprop method 'specializer-list))
       (when (and specializer (not (@ specializer 'psos-id)))
@@ -186,12 +187,18 @@ or before method."
   (setf (getprop generic 'cached-method-combo) (create))
 
   ;; ensure that new methods with the same specializers as old
-  ;; ones replace the old ones
-  (setf (getprop generic 'generic-methods)
-        (remove (method-signature method)
-                (getprop generic 'generic-methods)
-                :key (lambda (m) (method-signature m))
-                :test #'eql))
+  ;; ones replace the old ones. Signatures are cached on the method
+  ;; (see ENSURE-METHOD) so re-adding a method costs one scan of cheap
+  ;; string compares instead of recomputing every signature.
+  (let ((sig (or (getprop method 'method-signature)
+                 (method-signature method))))
+    (setf (getprop method 'method-signature) sig)
+    (setf (getprop generic 'generic-methods)
+          (remove sig
+                  (getprop generic 'generic-methods)
+                  :key (lambda (m) (or (getprop m 'method-signature)
+                                       (method-signature m)))
+                  :test #'eql)))
 
   (methcall :push (getprop generic 'generic-methods) method))
 
@@ -262,43 +269,42 @@ primary, before, and after methods are passed in most-specific-first."
     ret-val))
 
 (defun compute-effective-method-combination (generic args-arr)
-  (labels ((qualifer-matcher (str)
-             (lambda (meth) 
-               (equal str (getprop meth 'qualifier)))))
-
-    (let* ((applicable-methods
-            (compute-applicable-methods generic args-arr))
-           (effective-method-combo
-            (create 'generic generic
-                    ;;		:arounds (applicable-methods.filter
-                    ;;			    (lambda (meth) (equal meth.qualifier "around")))
-                    'primaries          ;(methcall :reverse
-                    (methcall :filter applicable-methods
-                              (qualifer-matcher "primary"))
-                    'befores (methcall :reverse
-                                       (methcall :filter applicable-methods
-                                                 (qualifer-matcher "before")))
-                    'afters (methcall :filter applicable-methods (qualifer-matcher "after")))))
-      effective-method-combo)))
+  "Split the applicable methods into primaries/befores/afters in one pass.
+Befores run most-specific-last, so the collected order is reversed."
+  (let* ((applicable-methods (compute-applicable-methods generic args-arr))
+         (primaries (array))
+         (befores (array))
+         (afters (array)))
+    (dolist (meth applicable-methods)
+      (let ((qualifier (getprop meth 'qualifier)))
+        (cond ((equal "primary" qualifier)
+               (methcall :push primaries meth))
+              ((equal "before" qualifier)
+               (methcall :push befores meth))
+              ((equal "after" qualifier)
+               (methcall :push afters meth)))))
+    (create 'generic generic
+            'primaries primaries
+            'befores (methcall :reverse befores)
+            'afters afters)))
 
 
 
 ;;; END LOSS
+(defun call-signature-part (arg)
+  "Class id (or typeof tag) of one generic-call argument for the dispatch key.
+Top-level so the per-call map below allocates no closure."
+  (let ((the-class (class-of arg)))
+    (or (and the-class (getprop the-class 'psos-id))
+        (typeof arg))))
+
 (defun generate-callable-method ()
   "Returns a new function that serves as the executable function for a generic function.
 Compute-applicable-methods and subsequent steps like the primaries, befores, afters
 filtering could all be cached."
   (lambda (&rest args)
     (let* ((generic (getprop js-global::arguments :callee))
-	   (call-signature
-	     (methcall
-	      :join
-	      (methcall :map
-			args
-			(lambda (arg)
-			  (let ((the-class (class-of arg)))
-			    (or (and the-class (getprop the-class 'psos-id))
-				(typeof arg)))))))
+	   (call-signature (methcall :join (methcall :map args call-signature-part)))
 	   (effective-method-combo
 	     (or (getprop generic 'cached-method-combo call-signature)
 		 (compute-effective-method-combination generic args))))
@@ -313,19 +319,26 @@ the class Ball, it the specializer list would be [null, ball, ...]
 the second argument is the function to be called when this method is called"
   (setf (getprop concrete-function 'qualifier) qualifier)
   (setf (getprop concrete-function 'specializer-list) specializer-list)
+  (setf (getprop concrete-function 'method-signature)
+        (method-signature concrete-function))
   (std-generic-add-method concrete-generic concrete-function)
   ;(setf (getprop concrete-function 'js-global::fn)
   ;(getprop concrete-generic 'generic-name))
   concrete-function)
 
 (defun is-subclass-of (specializer test-class)
-  "Returns T if TEST-CLASS is a subclass of SPECIALIZER."
+  "Returns T if TEST-CLASS is a subclass of SPECIALIZER.
+Iterative scan: no closure or higher-order call per level."
   (if (eql specializer test-class)
       t
-      (and (getprop specializer 'direct-subclasses)
-	   (methcall :some (getprop specializer 'direct-subclasses)
-		     (lambda (deeper-specializer)
-		       (is-subclass-of deeper-specializer test-class))))))
+      (let ((subclasses (getprop specializer 'direct-subclasses)))
+        (if subclasses
+            (progn
+              (dolist (deeper subclasses)
+                (when (is-subclass-of deeper test-class)
+                  (return-from is-subclass-of t)))
+              false)
+            nil))))
 
 (defun specializer-fits-class? (specializer the-class)
   (if (equal nil specializer)
@@ -334,13 +347,10 @@ the second argument is the function to be called when this method is called"
        specializer the-class)))
 
 (defun superclass-more-specific? (on-class super1 super2)
-  (if (equal nil (getprop on-class 'precedence-list))
-      nil)
-  (dolist (cur-super (getprop on-class 'precedence-list))
-    (if (eql super1 cur-super)
-	t)
-    (if (eql super2 cur-super)
-	nil))
+  ;; Legacy stub: always returns NIL. The previous loop only produced
+  ;; discarded values and fell through to NIL, so returning NIL directly
+  ;; preserves behavior exactly (see SPECIALIZER-LIST-SPECIFICITY-COMPARATOR).
+  on-class super1 super2
   nil)
 
 (defun specializer-list-specificity-comparator (class-list speclist1 speclist2)
@@ -360,7 +370,7 @@ the second argument is the function to be called when this method is called"
 (defun compute-applicable-methods (concrete-generic args)
   "Computers the methods that are applicable to the given generic function when passed
 args.  Right now it looks through all the method specializers."
-  (let* ((classes-of-args (methcall :map args (lambda (arg) (class-of arg))))
+  (let* ((classes-of-args (methcall :map args class-of))
 	 (applicable-methods
 	  (methcall :filter (getprop concrete-generic 'generic-methods)
 		    (lambda (meth) (specializer-list-applicable?
@@ -376,13 +386,14 @@ args.  Right now it looks through all the method specializers."
     final-method-list))
 		
 (defun specializer-list-applicable? (specializer-list method-arguments)
-  (let ((method-classes (methcall :map method-arguments class-of)))
-    (let ((fit-results
-	   (lispy-map specializer-fits-class?
-		      specializer-list
-		      method-classes)))
-      (methcall :every fit-results
-		(lambda (item) item)))))
+  "T when every specializer fits its argument's class. Single indexed scan
+with early exit; no intermediate arrays or closures."
+  (let ((n (getprop specializer-list 'length)))
+    (dotimes (i n)
+      (unless (specializer-fits-class? (aref specializer-list i)
+                                       (class-of (aref method-arguments i)))
+        (return-from specializer-list-applicable? false)))
+    t))
 
 ;;; Bootstrapping
 ;; 1. Create the standard class.
@@ -452,10 +463,9 @@ is to merge the initargs into the instance for slot instantiation."))
   (with-slots (initializedp) instance
     (unless initializedp
       ;; Now we set slots of objects that haven't been initialized
-      (lispy-map (lambda (supercl)
-                   (when (getprop supercl 'initform-fn)
-                     (methcall 'initform-fn supercl instance)))
-                 (class-precedence-list (class-of instance))))
+      (dolist (supercl (class-precedence-list (class-of instance)))
+        (when (getprop supercl 'initform-fn)
+          (methcall 'initform-fn supercl instance))))
     (setf initializedp t))
   instance)
 
@@ -476,9 +486,6 @@ is to merge the initargs into the instance for slot instantiation."))
 
 (defmethod class-direct-methods ((class-obj standard-class))
   (throw "Unsupported method: class-direct-method"))
-
-(defmethod class-default-direct-superclasses ((class-obj standard-class))
-  (array -object))
 
 (defmethod generic-name ((generic standard-generic-function))
   (getprop generic 'generic-name))

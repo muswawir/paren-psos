@@ -110,7 +110,7 @@
                                                       (psos-slot-initargs slot-def))))
                                   slot-definitions))
                               :initform-fn
-                              ,(when (remove nil slot-definitions :key 'psos-slot-initform)
+                              ,(when (some #'psos-slot-initform slot-definitions)
                                  (let ((object-var (gensym "self_obj")))
                                    `(lambda (,object-var)
                                       ,@(mapcar #'(lambda (slot-def)
@@ -197,13 +197,15 @@
 		  :documentation (documentation slot-definition t)))
 
 (ps:defpsmacro import-class (class-name &key alias extra-superclasses alloc-fn init-fn construct-fn)
-  `(progn
-     ,(expand-psos-definition
-       (import-lisp-class (find-class class-name) :alias alias)
-       :extra-superclasses extra-superclasses)
-     (rjtype ,(rjson:rjson-type-of-class (find-class class-name))
-             :construct-fn ,construct-fn
-	     :alloc-fn ,(or alloc-fn `(rjson-alloc-fn ,class-name))
-	     :init-fn ,(or init-fn `(rjson-init-fn ,class-name)))))
+  ;; Import CLOS class CLASS-NAME as a PSOS class plus its RJSON type entry.
+  (let ((lisp-class (find-class class-name)))
+    `(progn
+       ,(expand-psos-definition
+         (import-lisp-class lisp-class :alias alias)
+         :extra-superclasses extra-superclasses)
+       (rjtype ,(rjson:rjson-type-of-class lisp-class)
+               :construct-fn ,construct-fn
+               :alloc-fn ,(or alloc-fn `(rjson-alloc-fn ,class-name))
+               :init-fn ,(or init-fn `(rjson-init-fn ,class-name))))))
 
      
