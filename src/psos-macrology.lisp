@@ -94,13 +94,17 @@ This doesn't handle multiple readers and writers."
   (multiple-value-bind (formal-name method-qualifiers specializers argument-list body lambda-list)
       (parse-defjsmethod-args args)
     (let ((lambda-list-sym (find-symbol "*FUNCTION-LAMBDA-LIST*" :parenscript))
-          (cache-sym (find-symbol "*FUNCTION-LOCATION-TOPLEVEL-CACHE*" :parenscript)))
+          (cache-sym (find-symbol "*FUNCTION-LOCATION-TOPLEVEL-CACHE*" :parenscript))
+          (msl-sym (find-symbol "MAKE-SOURCE-LOCATION" :parenscript)))
       (when (and lambda-list-sym (boundp lambda-list-sym))
         (setf (gethash formal-name (symbol-value lambda-list-sym))
               argument-list))
-      (when (and cache-sym (boundp cache-sym))
+      ;; The location hook is version-dependent (absent from current
+      ;; parenscript): resolve and fbound-check like the vars above so
+      ;; a half-present hook neither warns nor breaks expansion.
+      (when (and cache-sym (boundp cache-sym) msl-sym (fboundp msl-sym))
         (setf (gethash formal-name (symbol-value cache-sym) nil)
-              (list (ps::make-source-location 'defmethod formal-name argument-list body)))))
+              (list (funcall msl-sym 'defmethod formal-name argument-list body)))))
 
     ;(format t "~%DEFMETHOD ARGS: ~A ~% and resultant argument list: ~A ~%" args argument-list)
     (let* ((name-as-string (string-downcase (string formal-name)))
