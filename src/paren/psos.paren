@@ -286,7 +286,9 @@ generics) is applied directly: no slice, no per-call `this` or closure."
 
 (defun compute-effective-method-combination (generic args-arr)
   "Split the applicable methods into primaries/befores/afters in one pass.
-Befores run most-specific-last, so the collected order is reversed."
+APPLICABLE-METHODS is most-specific-first: befores keep that order
+(CLOS runs the most specific :before first); afters keep it too and
+are iterated backward at apply time (least specific first)."
   (let* ((applicable-methods (compute-applicable-methods generic args-arr))
          (primaries (array))
          (befores (array))
@@ -301,7 +303,7 @@ Befores run most-specific-last, so the collected order is reversed."
                (methcall :push afters meth)))))
     (create 'generic generic
             'primaries primaries
-            'befores (methcall :reverse befores)
+            'befores befores
             'afters afters)))
 
 
@@ -360,17 +362,26 @@ the second argument is the function to be called when this method is called"
   ;(getprop concrete-generic 'generic-name))
   concrete-function)
 
-(defun is-subclass-of (specializer test-class)
+(defun is-subclass-of (specializer test-class &optional seen)
   "Returns T if TEST-CLASS is a subclass of SPECIALIZER.
-Iterative scan: no closure or higher-order call per level."
+SEEN (internal) memoizes visited classes: the plain tree walk is
+exponential on diamond hierarchies for absent targets (depth
+8/12/18 measured 0.4/2.1/63.3ms), since every shared subclass is
+re-walked once per path that reaches it."
   (if (eql specializer test-class)
       t
       (let ((subclasses (getprop specializer 'direct-subclasses)))
         (if subclasses
             (progn
+              (unless seen (setf seen (array)))
               (dolist (deeper subclasses)
-                (when (is-subclass-of deeper test-class)
-                  (return-from is-subclass-of t)))
+                (let ((visited nil))
+                  (dotimes (i (getprop seen 'length))
+                    (when (eql (aref seen i) deeper) (setf visited t)))
+                  (unless visited
+                    (methcall :push seen deeper)
+                    (when (is-subclass-of deeper test-class seen)
+                      (return-from is-subclass-of t)))))
               false)
             nil))))
 
@@ -381,24 +392,37 @@ Iterative scan: no closure or higher-order call per level."
        specializer the-class)))
 
 (defun superclass-more-specific? (on-class super1 super2)
-  ;; Legacy stub: always returns NIL. The previous loop only produced
-  ;; discarded values and fell through to NIL, so returning NIL directly
-  ;; preserves behavior exactly (see SPECIALIZER-LIST-SPECIFICITY-COMPARATOR).
-  on-class super1 super2
-  nil)
+  "T when SUPER1 precedes SUPER2 in ON-CLASS's class precedence list
+(both specializers must be in the list; unspecialized NIL is never
+more specific)."
+  (let ((cpl (and on-class (getprop on-class 'precedence-list))))
+    (if (not cpl)
+        nil
+        (let ((i1 -1)
+              (i2 -1))
+          (dotimes (i (getprop cpl 'length))
+            (when (eql (aref cpl i) super1) (setf i1 i))
+            (when (eql (aref cpl i) super2) (setf i2 i)))
+          (and (>= i1 0) (>= i2 0) (< i1 i2))))))
 
 (defun specializer-list-specificity-comparator (class-list speclist1 speclist2)
+  "Negative when SPECLIST1 is more specific than SPECLIST2 (first
+differing specializer decides, per CLOS argument precedence), positive
+when less specific, 0 when identical."
   (dotimes (index (getprop class-list :length))
-    (let* ((test-class (getprop class-list index))
-	   (spec1 (getprop speclist1 index))
-	   (spec2 (getprop speclist2 index))
-	   (indexth-specializer-result (if (not (eql spec1 spec2))
-					   (if (superclass-more-specific? test-class spec1 spec2)
-					       -1
-					       1)
-					   0)))
-      (when (not (eql 0 indexth-specializer-result))
-	  indexth-specializer-result)))
+    (let ((test-class (getprop class-list index))
+          (spec1 (getprop speclist1 index))
+          (spec2 (getprop speclist2 index)))
+      (unless (eql spec1 spec2)
+        ;; An unspecialized (NIL) specializer is the least specific:
+        ;; SUPERCLASS-MORE-SPECIFIC? is NIL in both directions for
+        ;; it, so a specialized method used to rank below whichever
+        ;; NIL method happened to sort first.
+        (return-from specializer-list-specificity-comparator
+          (cond ((equal nil spec1) 1)
+                ((equal nil spec2) -1)
+                ((superclass-more-specific? test-class spec1 spec2) -1)
+                (t 1))))))
   0)
 
 (defun specializer-list-fits-classes? (specializer-list classes-of-args)

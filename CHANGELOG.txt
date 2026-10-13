@@ -4,6 +4,23 @@ FEATURES
 * multiple inheritance for PSOS classes
 * basic functionality for generic functions, including method combinations
 TODO
-* method dispatch optimization
 * slots beyond javascript's built-in per-object slot storage.
 * a well-defined metaobject protocol
+
+---
+2026: method dispatch optimization (was TODO above) is in place:
+* effective method combinations are cached per dispatch signature
+  (class-id string per argument), so a cache hit allocates nothing
+  besides the argument array;
+* a lone primary with no before/after methods is applied directly
+  (no slice, no per-call `this` or closure);
+* single-method generics skip the filter/sort closures, and
+  multi-method generics precompute the argument classes once;
+* `is-subclass-of` memoizes visited classes (the plain walk was
+  exponential on diamond hierarchies) and method ordering follows
+  the class precedence list, with unspecialized (NIL) specializers
+  ranking least specific.
+Remaining dispatch cost on a hit is the architectural floor for
+this representation (a few property reads + one object lookup);
+Deepreed additionally patches a single-method fast path into the
+compiled dispatcher for its hot generics.
